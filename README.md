@@ -101,7 +101,7 @@ autotime-stage1/
 
 1. Клонировать репозиторий:
 
-   git clone https://github.com/user/project.git
+   git clone https://github.com/zahar-231-trpo/autotime42.git
 
 2. Перейти в папку проекта.
 3. Установить необходимые зависимости.
