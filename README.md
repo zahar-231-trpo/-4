@@ -70,27 +70,32 @@
 ## 6. Архитектура и структура проекта
 
 ```text
-project/
-├── frontend/                 # HTML
-├── backend/                  # Исходный код
-├── database/                 # БД
-│   └── schema.sql            # SQL-скрипты
-├── docs/                     # Документация
-│   ├── database.md           # Описание БД
-│   ├── architecture.md       # Описание архитектуры
-│   ├── er-diagram.png        # Схема БД
-│   └── images/               # Скриншоты
-│       └── main-page.png
-├── README.md
-└── .gitignore
+autotime-stage1/
+├── app/                    # Flask-приложение
+│   ├── __init__.py         # Создание и настройка приложения
+│   ├── ...                 # Маршруты, модели, формы и бизнес-логика
+│   ├── templates/          # HTML-шаблоны Jinja2
+│   └── static/             # CSS, JavaScript и изображения
+├── migrations/             # История изменений структуры БД
+│   ├── versions/           # Файлы миграций
+│   ├── alembic.ini         # Настройки Alembic
+│   ├── env.py              # Связь миграций с приложением
+│   └── script.py.mako      # Шаблон миграции
+├── logs/                   # Журналы работы приложения
+├── .venv/                  # Виртуальное окружение Python
+├── .env                    # Локальные настройки и доступ к БД
+├── .gitignore              # Исключения для Git
+├── config.py               # Конфигурация приложения
+├── requirements.txt        # Зависимости Python
+└── run.py                  # Точка запуска приложения
 ```
 
 ## 7. Установка и запуск
 
 ### Требования
-- JDK 17
-- Node.js
+- Python 3.12
 - PostgreSQL
+- Git
 
 ### Установка
 
