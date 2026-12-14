@@ -1,1 +1,257 @@
+1. Создание таблицы users — Пользователи
+CREATE TABLE users (
+    id SERIAL PRIMARY KEY,
+    full_name VARCHAR(150) NOT NULL,
+    username VARCHAR(80) NOT NULL UNIQUE,
+    email VARCHAR(254) NOT NULL,
+    phone VARCHAR(32) UNIQUE,
+    password_hash VARCHAR(255) NOT NULL,
+    role VARCHAR(20) NOT NULL,
+    is_active BOOLEAN NOT NULL,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW() NOT NULL,
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW() NOT NULL,
+    avatar_filename VARCHAR(255),
+    CONSTRAINT ck_users_role
+        CHECK (role IN ('client', 'manager', 'admin')),
+    CONSTRAINT ck_users_username_length
+        CHECK (LENGTH(username) >= 3 AND LENGTH(username) <= 80)
+);
+CREATE UNIQUE INDEX ix_users_email
+ON users USING btree (email);
 
+2. Создание таблицы auto_services — Автосервисы
+CREATE TABLE auto_services (
+    id SERIAL PRIMARY KEY,
+    name VARCHAR(200) NOT NULL,
+    description TEXT,
+    address VARCHAR(255) NOT NULL,
+    city VARCHAR(120) NOT NULL,
+    phone VARCHAR(32),
+    email VARCHAR(254),
+    latitude NUMERIC(9,6),
+    longitude NUMERIC(9,6),
+    rating NUMERIC(2,1) NOT NULL,
+    photo_url VARCHAR(500),
+    is_active BOOLEAN NOT NULL,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW() NOT NULL,
+    CONSTRAINT ck_auto_services_latitude
+        CHECK (latitude IS NULL OR (latitude >= -90 AND latitude <= 90)),
+    CONSTRAINT ck_auto_services_longitude
+        CHECK (longitude IS NULL OR (longitude >= -180 AND longitude <= 180)),
+    CONSTRAINT ck_auto_services_rating
+        CHECK (rating >= 0 AND rating <= 5)
+);
+
+3. Создание таблицы service_categories — Категории услуг
+CREATE TABLE service_categories (
+    id SERIAL PRIMARY KEY,
+    name VARCHAR(100) NOT NULL UNIQUE,
+    slug VARCHAR(120) NOT NULL UNIQUE,
+    description TEXT,
+    is_active BOOLEAN NOT NULL
+);
+
+4. Создание таблицы services — Услуги
+CREATE TABLE services (
+    id SERIAL PRIMARY KEY,
+    category_id INTEGER NOT NULL,
+    name VARCHAR(150) NOT NULL,
+    description TEXT,
+    default_duration_minutes INTEGER NOT NULL,
+    is_active BOOLEAN NOT NULL,
+    CONSTRAINT ck_services_duration_positive
+        CHECK (default_duration_minutes > 0),
+    CONSTRAINT uq_services_category_name
+        UNIQUE (category_id, name),
+    CONSTRAINT services_category_id_fkey
+        FOREIGN KEY (category_id)
+        REFERENCES service_categories(id)
+        ON DELETE RESTRICT
+);
+
+5. Создание таблицы service_offers — Предложения услуг автосервисов
+CREATE TABLE service_offers (
+    id SERIAL PRIMARY KEY,
+    auto_service_id INTEGER NOT NULL,
+    service_id INTEGER NOT NULL,
+    price NUMERIC(10,2) NOT NULL,
+    duration_minutes INTEGER NOT NULL,
+    is_available BOOLEAN NOT NULL,
+    CONSTRAINT ck_service_offers_duration_positive
+        CHECK (duration_minutes > 0),
+    CONSTRAINT ck_service_offers_price_nonnegative
+        CHECK (price >= 0),
+    CONSTRAINT uq_service_offers_service
+        UNIQUE (auto_service_id, service_id),
+    CONSTRAINT service_offers_auto_service_id_fkey
+        FOREIGN KEY (auto_service_id)
+        REFERENCES auto_services(id)
+        ON DELETE CASCADE,
+    CONSTRAINT service_offers_service_id_fkey
+        FOREIGN KEY (service_id)
+        REFERENCES services(id)
+        ON DELETE RESTRICT
+);
+
+6. Создание таблицы appointments — Записи на обслуживание
+CREATE TABLE appointments (
+    id SERIAL PRIMARY KEY,
+    client_id INTEGER NOT NULL,
+    auto_service_id INTEGER NOT NULL,
+    service_offer_id INTEGER NOT NULL,
+    start_at TIMESTAMP WITH TIME ZONE NOT NULL,
+    end_at TIMESTAMP WITH TIME ZONE NOT NULL,
+    status VARCHAR(20) NOT NULL,
+    client_comment TEXT,
+    manager_comment TEXT,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW() NOT NULL,
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW() NOT NULL,
+    CONSTRAINT ck_appointments_positive_interval
+        CHECK (end_at > start_at),
+    CONSTRAINT ck_appointments_status
+        CHECK (status IN (
+            'pending',
+            'confirmed',
+            'completed',
+            'cancelled',
+            'rejected'
+        )),
+    CONSTRAINT appointments_client_id_fkey
+        FOREIGN KEY (client_id)
+        REFERENCES users(id)
+        ON DELETE RESTRICT,
+    CONSTRAINT appointments_auto_service_id_fkey
+        FOREIGN KEY (auto_service_id)
+        REFERENCES auto_services(id)
+        ON DELETE RESTRICT,
+    CONSTRAINT appointments_service_offer_id_fkey
+        FOREIGN KEY (service_offer_id)
+        REFERENCES service_offers(id)
+        ON DELETE RESTRICT
+);
+
+7. Создание таблицы reviews — Отзывы
+CREATE TABLE reviews (
+    id SERIAL PRIMARY KEY,
+    appointment_id INTEGER NOT NULL UNIQUE,
+    rating SMALLINT NOT NULL,
+    comment TEXT,
+    is_visible BOOLEAN NOT NULL,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW() NOT NULL,
+    CONSTRAINT ck_reviews_rating
+        CHECK (rating >= 1 AND rating <= 5),
+    CONSTRAINT reviews_appointment_id_fkey
+        FOREIGN KEY (appointment_id)
+        REFERENCES appointments(id)
+        ON DELETE CASCADE
+);
+
+8. Создание таблицы service_managers — Менеджеры автосервисов
+CREATE TABLE service_managers (
+    id SERIAL PRIMARY KEY,
+    user_id INTEGER NOT NULL,
+    auto_service_id INTEGER NOT NULL,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW() NOT NULL,
+    CONSTRAINT uq_service_managers_user_service
+        UNIQUE (user_id, auto_service_id),
+    CONSTRAINT service_managers_user_id_fkey
+        FOREIGN KEY (user_id)
+        REFERENCES users(id)
+        ON DELETE CASCADE,
+    CONSTRAINT service_managers_auto_service_id_fkey
+        FOREIGN KEY (auto_service_id)
+        REFERENCES auto_services(id)
+        ON DELETE CASCADE
+);
+
+9. Создание таблицы work_schedules — Расписание работы автосервисов
+CREATE TABLE work_schedules (
+    id SERIAL PRIMARY KEY,
+    auto_service_id INTEGER NOT NULL,
+    day_of_week SMALLINT NOT NULL,
+    open_time TIME WITHOUT TIME ZONE,
+    close_time TIME WITHOUT TIME ZONE,
+    is_working BOOLEAN NOT NULL,
+    CONSTRAINT ck_work_schedules_day
+        CHECK (day_of_week >= 0 AND day_of_week <= 6),
+    CONSTRAINT ck_work_schedules_hours
+        CHECK (
+            is_working = FALSE
+            OR (
+                open_time IS NOT NULL
+                AND close_time IS NOT NULL
+                AND open_time < close_time
+            )
+        ),
+    CONSTRAINT uq_work_schedules_service_day
+        UNIQUE (auto_service_id, day_of_week),
+    CONSTRAINT work_schedules_auto_service_id_fkey
+        FOREIGN KEY (auto_service_id)
+        REFERENCES auto_services(id)
+        ON DELETE CASCADE
+);
+
+10. Создание таблицы notifications — Уведомления
+CREATE TABLE notifications (
+    id SERIAL PRIMARY KEY,
+    user_id INTEGER NOT NULL,
+    appointment_id INTEGER,
+    title VARCHAR(160) NOT NULL,
+    body TEXT NOT NULL,
+    is_read BOOLEAN NOT NULL,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW() NOT NULL,
+    CONSTRAINT notifications_user_id_fkey
+        FOREIGN KEY (user_id)
+        REFERENCES users(id)
+        ON DELETE CASCADE,
+    CONSTRAINT notifications_appointment_id_fkey
+        FOREIGN KEY (appointment_id)
+        REFERENCES appointments(id)
+        ON DELETE SET NULL
+);
+
+Ограничение на пересечение записей
+Для предотвращения одновременного бронирования одного автосервиса несколькими клиентами на пересекающееся время используется ограничение EXCLUDE.
+
+ALTER TABLE appointments
+ADD CONSTRAINT ex_appointments_service_time_overlap
+EXCLUDE USING gist (
+    auto_service_id WITH =,
+    tstzrange(start_at, end_at, '[)') WITH &&
+)
+WHERE (status IN ('pending', 'confirmed'));
+
+Данное ограничение запрещает создание пересекающихся записей на один автосервис, если их статус ожидает подтверждения или уже подтвержден.
+
+Создание индексов для ускорения запросов к БД
+
+CREATE INDEX ix_appointments_client_id
+ON appointments USING btree (client_id);
+CREATE INDEX ix_appointments_start_at
+ON appointments USING btree (start_at);
+CREATE INDEX ix_appointments_status
+ON appointments USING btree (status);
+
+CREATE INDEX ix_auto_services_city
+ON auto_services USING btree (city);
+CREATE INDEX ix_auto_services_is_active
+ON auto_services USING btree (is_active);
+CREATE INDEX ix_auto_services_name
+ON auto_services USING btree (name);
+
+CREATE INDEX ix_notifications_is_read
+ON notifications USING btree (is_read);
+CREATE INDEX ix_notifications_user_id
+ON notifications USING btree (user_id);
+
+CREATE INDEX ix_reviews_is_visible
+ON reviews USING btree (is_visible);
+
+Создание служебной таблицы alembic_version
+Данная таблица используется системой миграций Alembic для отслеживания текущей версии структуры базы данных.
+
+CREATE TABLE alembic_version (
+    version_num VARCHAR(32) NOT NULL,
+    CONSTRAINT alembic_version_pkc
+        PRIMARY KEY (version_num)
+);
